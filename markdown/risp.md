@@ -47,7 +47,7 @@ You can find that in
 [The Embedded Neuromorphic Repository](https://bitbucket.org/neuromorphic-utk/embedded-neuromorphic), but you'll need bitbucket access from TENNLab, because this implementation is not open-source.
 It may be someday, but not yet.
 
-# "Features" since the 2022 technical report.
+# Features since the 2022 technical report.
 
 - 2026: (Keegan) Added `"nonpositive_threshold_mode"` as a processor parameter.
   This affects neurons
@@ -60,7 +60,7 @@ It may be someday, but not yet.
   to zero, and then EONS trains networks with these neurons.  Hence why we have the parameter
   setting.  
 
-- 2026: Added `"configurable_min_potential"` as an optional processor parameter.  This
+- 2026: (JSP) Added `"configurable_min_potential"` as an optional processor parameter.  This
   allows you to set the minimum potential of each neuron individually.  Default is
   `false`.  If it is `true`, then each neuron has a parameter whose name is `"MinPotAV"`,
   which is the *absolute value* of the neuron's minimum potential.  I know that's a
@@ -110,7 +110,7 @@ use a `RISP-n` or `RISP-n+` setting.
 - Maximum synapse weight is *n*.
 - Minimun synapse weight is *-n*.
 - Maximum neuron threshold is *n*.
-- Minimum neuron threshold is *0*.
+- Minimum neuron threshold is *1*.
 - Minimum neuron potential is *-n*.
 - Maximum synapse delay is *max(n,15)*.
 
@@ -139,17 +139,18 @@ You can specify the following parameters:
 
 | Key                        | Type   | Default      | Description |
 |--------------------------- |------- | ------------ |------------ |
-| discrete                   | bool   | Necessary    | If `true`, weights, thresholds and activation potentials are integers.  Otherwise they are floating point. (Default param file: `false`) |
-| min_weight                 | double | Necessary*   | The minimum synapse weight (Default param file: -1).  Not required when `weights` are specified. |
-| max_weight                 | double | Necessary*   | The maximum synapse weight (Default param file: 1).  Not required when `weights` are specified. |
-| min_threshold              | double | Necessary    | The minimum neuron threshold (Default param file: -1) |
-| max_threshold              | double | Necessary    | The maximum neuron threshold (Default param file: 1) |
-| max_delay                  | int    | Necessary    | The maximum synapse delay (Default param file: 5) |
-| min_potential              | double | Necessary    | At the end of integration, the potential cannot go lower than this value. (Default param file: -1) |
+| discrete                   | bool   | Necessary    | If `true`, weights, thresholds and activation potentials are integers.  Otherwise they are floating point. |
+| min_weight                 | double | Necessary*   | The minimum synapse weight.  Not required when `weights` are specified. |
+| max_weight                 | double | Necessary*   | The maximum synapse weight.  Not required when `weights` are specified. |
+| min_threshold              | double | Necessary    | The minimum neuron threshold. |
+| max_threshold              | double | Necessary    | The maximum neuron threshold. |
+| max_delay                  | int    | Necessary    | The maximum synapse delay. |
+| min_potential              | double | Necessary    | At the end of integration, the potential cannot go lower than this value. |
 | leak_mode                  | string | `"none"`     | Leak: `"all"`, `"none"`, `"configurable"` |
 | nonpositive_threshold_mode | string | Necessary*   | Determines how neurons with thresholds < 0 (≤ 0 for `threshold_inclusive`) fire, "generative" or "legacy". Not required when `min_threshold` > 0. |
-| run_time_inclusive         | bool   | `false`      | If `true`, `run(duration)` calls run for `duration+1` timesteps. |
 | threshold_inclusive        | bool   | `true`       | If `true` neurons spike when the potential is >= the threshold.  If `false`, then it has to exceed the threshold. |
+| configurable_min_potential | bool | `false` | Allows you to specify the minimum potential for individual neurons.  When you do, you specify the absolute value (see test case 16). |
+| run_time_inclusive         | bool   | `false`      | If `true`, `run(duration)` calls run for `duration+1` timesteps. |
 | fire_like_ravens           | bool   | `false`      | If `true` neurons fire on the timestep after they normally fire.  The synapses work as normal. |
 | spike_value_factor         | double | `max_weight` | Framework applications call `apply_spikes()` with input spike values between 0 and 1.  RISP multiplies these values by this factor. |
 | weights                    | vector | []           | If this is specified, then synapse weights are restricted to these values.  If `discrete` is true, these must be integers. |
