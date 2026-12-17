@@ -1402,7 +1402,7 @@ parameter at work:
 
 ```
 UNIX> sh scripts/test_risp.sh 63 yes
-Passed Test 63 - Testing configurable_min_potential
+Passed Test 63 - Testing configurable_min_potential (Test 16 from the RISP README)
 UNIX> 
 ```
 
