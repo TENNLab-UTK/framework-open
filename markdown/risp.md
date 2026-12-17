@@ -1320,7 +1320,7 @@ UNIX>
 --------------------------------------------------
 ## Test 15 (Script 32): Stds
 
-Finally, you can specify a standard deviation for noise for each of the weights in `weights`.  
+You can specify a standard deviation for noise for each of the weights in `weights`.  
 To demonstrate, script 32 sets up the following network:
 
 ![images/network_F_stds.jpg](images/network_F_stds.jpg)
@@ -1373,6 +1373,126 @@ Node 3 charge: 0.551412          # When we repeat the process, we get a differen
 - NCH 3
 Node 3 charge: 0.105962          # Ditto from neuron 0.
 - Q
+UNIX> 
+```
+
+--------------------------------------------------
+## Test 16 (Script 63): configurable_min_potential
+
+The `min_potential` parameter sets the minimum potential of all neurons.  At the end of a 
+timestep, if a neuron's potential would go below this value, it is set to this value.
+
+Normally, you simply set this parameter for the network, and go about your day.  However, there
+are times (for example, with ensembles), when you want to set this value differently for individual
+neurons.  In that case you set this parameter to `true`.
+
+When you do this, neurons now have an additional parameter, which is named `MinPotAV`.
+It is the *absolute value* of the neuron's minimum potential.  The actual minimum potential
+for the neuron is the negation of this value.  The reason for the absolute value is that
+if you create a neuron and don't set a parameter, then it defaults to the parameter's maximum
+value.  The decision to use absolute value is so that it defaults to the value that you
+typically want.
+
+In this test script, we use the following network:
+
+![images/test_63_network.png](images/test_63_network.png)
+
+All neurons are inputs, so we can test.  Let's see it in action so we can see the
+parameter at work:
+
+```
+UNIX> sh scripts/test_risp.sh 63 yes
+Passed Test 63 - Testing configurable_min_potential
+UNIX> 
+```
+
+As always, the network is in `tmp_network.txt`.  It has been created so that `"min_potential"`
+for the whole network is -127, and `"configurable_min_potential"` is `true`:
+
+```
+UNIX> ( echo FJ tmp_network.txt ; echo ASSOC_DATA ) | bin/network_tool | grep potential
+  "configurable_min_potential": true,
+  "min_potential": -127.0,
+UNIX> 
+```
+
+Since `"configurable_min_potential"` is `true`, neurons have two parameters -- `"Threshold"`
+and `"MinPotAV"`.  You can see that by looking at the network's propery pack:
+
+```
+UNIX> ( echo FJ tmp_network.txt ; echo P ) | bin/network_tool
+{ "node_properties": [
+    { "name":"MinPotAV", "type":68, "index":1, "size":1, "min_value":0.0, "max_value":127.0 },
+    { "name":"Threshold", "type":73, "index":0, "size":1, "min_value":1.0, "max_value":127.0 }],
+  "edge_properties": [
+    { "name":"Delay", "type":73, "index":1, "size":1, "min_value":1.0, "max_value":127.0 },
+    { "name":"Weight", "type":73, "index":0, "size":1, "min_value":-127.0, "max_value":127.0 }],
+  "network_properties": [] }
+UNIX> 
+```
+
+When we set up the network, we don't set the `MinPotAV` parameter of neuron 0, but we do set
+it for neuron 1 (with a value of 5) and neuron 2 (with a value of 20).  We can see that by
+looking at the neurons:
+
+```
+UNIX> ( echo FJ tmp_network.txt ; echo NODES ) | bin/network_tool
+[ {"id":0,"values":[1.0,127.0]},
+  {"id":2,"values":[1.0,20.0]},
+  {"id":1,"values":[1.0,9.0]} ]
+UNIX> 
+```
+
+Let's run the network, and send two spikes to neuron 0, at timesteps 0 and 1.  We'll run
+it for 3 timesteps, and take a look at the neuron charges.  You'll see that neuron 1's charge
+is -9, since its minimum potential is -9.  Neuron 2's charge is -10, since its minimum potential
+is -20:
+
+```
+UNIX> ( echo ML tmp_network.txt ; echo ASR 0 11 ; echo RUN 3 ; echo NCHJ ) | bin/processor_tool_risp 
+{"Charges":[0.0,-9.0,-10.0],"Neuron Alias":[0,1,2]}
+UNIX> 
+```
+
+If we send four spikes to neuron 0 and run it for five timesteps, you'll see that both neurons 1 and 2 are pinned to their minimum potentials:
+
+```
+UNIX> ( echo ML tmp_network.txt ; echo ASR 0 1111 ; echo RUN 5 ; echo NCHJ ) | bin/processor_tool_risp 
+{"Charges":[0.0,-9.0,-20.0],"Neuron Alias":[0,1,2]}
+UNIX> 
+```
+
+In fact, if we send 10 spikes to neuron 0, those charge values don't change, because they are
+already at their minimum values:
+
+```
+UNIX> ( echo ML tmp_network.txt ; echo ASR 0 1111111111 ; echo RUN 11 ; echo NCHJ ) | bin/processor_tool_risp 
+{"Charges":[0.0,-9.0,-20.0],"Neuron Alias":[0,1,2]}
+UNIX> 
+```
+
+We can make neuron 1 spike by sending it a value of 10, and we can make neuron 2 spike by sending
+it a value of 21:
+
+```
+UNIX> ( echo ML tmp_network.txt ; echo ASR 0 1111111111 ; echo RUN 11 ; echo NCHJ; 
+        echo ASV 1 0 10 ; echo ASV 2 0 21 ; echo RUN 5 ; echo OLF ) | bin/processor_tool_risp 
+{"Charges":[0.0,-9.0,-20.0],"Neuron Alias":[0,1,2]}
+node 0 last fire time: -1.0
+node 1 last fire time: 0.0
+node 2 last fire time: 0.0
+UNIX> 
+```
+
+If we send values of 9 and 20, the neurons don't spike:
+
+```
+UNIX> ( echo ML tmp_network.txt ; echo ASR 0 1111111111 ; echo RUN 11 ; echo NCHJ; 
+        echo ASV 1 0 9 ; echo ASV 2 0 20 ; echo RUN 5 ; echo OLF ) | bin/processor_tool_risp 
+{"Charges":[0.0,-9.0,-20.0],"Neuron Alias":[0,1,2]}
+node 0 last fire time: -1.0
+node 1 last fire time: -1.0
+node 2 last fire time: -1.0
 UNIX> 
 ```
 
