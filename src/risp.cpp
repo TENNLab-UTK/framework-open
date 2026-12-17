@@ -20,6 +20,7 @@ static json risp_spec = {
   { "spike_value_factor", "D" },
   { "leak_mode", "S" },            /* "all", "none", "configurable" */
   { "nonpositive_threshold_mode", "S" },  /* "legacy", "generative" */
+  { "configurable_min_potential", "B" },
   { "fire_like_ravens", "B" },
   { "run_time_inclusive", "B" },
   { "threshold_inclusive", "B" },
@@ -36,13 +37,14 @@ static json risp_spec = {
                      "discrete" } } };
 
 /** initialization for Neuron, Synapse  */
-Neuron::Neuron(uint32_t node_id, double t, bool l)
+Neuron::Neuron(uint32_t node_id, double t, bool l, double min_p)
   : charge(0),
     threshold(t),
     last_check(-1),
     last_fire(-1),
     fire_counts(0),
     leak(l),
+    min_potential(min_p),
     id(node_id),
     check(false) {};
 
@@ -61,6 +63,7 @@ Network::Network(neuro::Network *net,
                  double _min_potential,
                  char leak,
                  char _nonpositive_threshold_mode,
+                 bool _configurable_min_potential,
                  bool _run_time_inclusive,
                  bool _threshold_inclusive,
                  bool _fire_like_ravens,
@@ -76,11 +79,13 @@ Network::Network(neuro::Network *net,
   neuro::Edge *edge;
   EdgeMap::iterator eit;
   Neuron *n;
-  leak_mode = leak;
   bool neuron_leak;
+  double min_p;
 
+  leak_mode = leak;
   spike_value_factor = _spike_value_factor;
   min_potential = _min_potential;
+  configurable_min_potential = _configurable_min_potential;
   run_time_inclusive = _run_time_inclusive;
   threshold_inclusive = _threshold_inclusive;
   fire_like_ravens = _fire_like_ravens;
@@ -112,7 +117,11 @@ Network::Network(neuro::Network *net,
       neuron_leak = (leak_mode == 'a');
     }
 
-    n = add_neuron(node->id, node->get("Threshold"), neuron_leak);
+    /* Note the negation of the absolute value here. */
+
+    min_p = (configurable_min_potential) ? -node->get("MinPotAV") : min_potential;
+
+    n = add_neuron(node->id, node->get("Threshold"), neuron_leak, min_p);
     if (node->is_input()) add_input(node->id, node->input_id);
     if (node->is_output()) add_output(node->id, node->output_id);
 
@@ -152,7 +161,7 @@ bool Network::is_valid_output_id(int output_id) {
   return !(output_id < 0 || output_id >= (int) outputs.size() || outputs[output_id] == -1);
 }
 
-Neuron* Network::add_neuron(uint32_t node_id, double threshold, bool leak) {
+Neuron* Network::add_neuron(uint32_t node_id, double threshold, bool leak, double min_p) {
   Neuron *n;
   char buf[200];
 
@@ -160,7 +169,7 @@ Neuron* Network::add_neuron(uint32_t node_id, double threshold, bool leak) {
     snprintf(buf, 200, "risp::Neuron::add_neuron() - %u is already in the neuron map\n", node_id);
     throw SRE((string) buf);
   }
-  n = new Neuron(node_id, threshold, leak);
+  n = new Neuron(node_id, threshold, leak, min_p);
 
   neuron_map[node_id] = n;
   if (generative_nonpositive_threshold && will_fire(0, n->threshold)) {
@@ -269,7 +278,7 @@ void Network::process_events(uint32_t time)
   for (i = 0; i < es.size(); i++) {
     n = es[i].first;
     if (n->leak) n->charge = 0;
-    if (n->charge < min_potential) n->charge = min_potential;
+    if (n->charge < n->min_potential) n->charge = n->min_potential;
   }
 
   /* collect charges */
@@ -326,7 +335,7 @@ void Network::process_events(uint32_t time)
       }
       /* generative mode spawns events for neurons*/
       if (generative_nonpositive_threshold && will_fire(
-        n->leak ? max(0.0, min_potential) : n->charge,
+        n->leak ? max(0.0, n->min_potential) : n->charge,
         n->threshold
       )) {
         if (time + 1 >= events_size) {
@@ -467,7 +476,7 @@ void Network::run(double duration) {
   for (i = 0; i < sorted_neuron_vector.size(); i++) {
     n = sorted_neuron_vector[i];
     if (n->leak) n->charge = 0;
-    if (n->charge < min_potential) n->charge = min_potential;
+    if (n->charge < n->min_potential) n->charge = n->min_potential;
   }
 }
 
@@ -687,6 +696,7 @@ Processor::Processor(json &params)
 
   min_delay = 1;
   leak_mode = "none";
+  configurable_min_potential = false;
   run_time_inclusive = false;
   threshold_inclusive = true;
   fire_like_ravens = false;
@@ -776,6 +786,7 @@ Processor::Processor(json &params)
   if (params.contains("fire_like_ravens")) fire_like_ravens = params["fire_like_ravens"];
   if (params.contains("noisy_seed")) noisy_seed = params["noisy_seed"];
   if (params.contains("leak_mode")) leak_mode = params["leak_mode"];
+  if (params.contains("configurable_min_potential")) configurable_min_potential = params["configurable_min_potential"];
   if (params.contains("nonpositive_threshold_mode")) nonpositive_threshold_mode = params["nonpositive_threshold_mode"];
 
   if (params.contains("stds")) stds = params["stds"].get< vector <double> >();
@@ -845,6 +856,7 @@ Processor::Processor(json &params)
 
   saved_params["leak_mode"] = leak_mode;
   if (!nonpositive_threshold_mode.empty()) saved_params["nonpositive_threshold_mode"] = nonpositive_threshold_mode;
+  if (configurable_min_potential) saved_params["configurable_min_potential"] = true;
   saved_params["fire_like_ravens"] = fire_like_ravens;
   saved_params["run_time_inclusive"] = run_time_inclusive;
   saved_params["threshold_inclusive"] = threshold_inclusive;
@@ -895,6 +907,7 @@ bool Processor::load_network(neuro::Network* net, int network_id) {
                                min_potential,
                                leak_mode[0],
                                nonpositive_threshold_mode.empty() ? 'l' : nonpositive_threshold_mode[0],
+                               configurable_min_potential,
                                run_time_inclusive,
                                threshold_inclusive,
                                fire_like_ravens,
@@ -1060,6 +1073,9 @@ PropertyPack Processor::get_network_properties() const
                        (discrete) ? Property::Type::INTEGER : Property::Type::DOUBLE);
 
   if (leak_mode[0] == 'c') pp.add_node_property("Leak", 0, 1, Property::Type::BOOLEAN);
+  if (configurable_min_potential) {
+    pp.add_node_property("MinPotAV", 0, -min_potential, Property::Type::DOUBLE);
+  }
 
   if (weights.size() > 0) {
     pp.add_edge_property("Weight", 0, weights.size()-1, Property::Type::INTEGER);

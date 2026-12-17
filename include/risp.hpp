@@ -17,7 +17,7 @@ class Network;
 
 class Neuron {
 public:
-  Neuron(uint32_t node_id, double t, bool l);
+  Neuron(uint32_t node_id, double t, bool l, double min_p);
   vector <Synapse*> synapses;  /**< Outgoing synapses */
   vector <double> fire_times;  /**< Firing times */ 
   double charge;               /**< Charge value */
@@ -26,6 +26,7 @@ public:
   int last_fire;               /**< Last firing time */
   uint32_t fire_counts;        /**< Number of fires */
   bool leak;                   /**< Leak on this neuron or not */
+  double min_potential;        /**< Potential cannot go below this value. */
   uint32_t id;                 /**< ID for logging events */
   bool check;                  /**< True if we have checked if this neruon fires or not */
   bool track;                  /**< True if fire_times is being tracked */
@@ -50,6 +51,7 @@ public:
           double _min_potential,
           char leak,
           char _nonpositive_threshold_mode,
+          bool _configurable_min_potential,
           bool _run_time_inclusive,
           bool _threshold_inclusive,
           bool _fire_like_ravens,
@@ -90,7 +92,7 @@ public:
 
 
 protected:
-  Neuron* add_neuron(uint32_t node_id, double threshold, bool leak);
+  Neuron* add_neuron(uint32_t node_id, double threshold, bool leak, double min_p);
   Synapse* add_synpase(uint32_t from_id, uint32_t to_id, double weight, uint32_t delay);
 
   void add_input(uint32_t node_id, int input_id);
@@ -131,6 +133,7 @@ protected:
   bool inputs_from_weights; /**< Inputs are indices into the weight vector. */
   char leak_mode;           /**< 'a' for all, 'n' for nothing, 'c' for configurable */
   bool generative_nonpositive_threshold; /**< Do we create events for neurons that would fire after reset */
+  bool configurable_min_potential;  /**< Do we allow this to be set per neuron */
   vector <double> weights;
   double noisy_stddev;
   uint32_t noisy_seed;
@@ -228,6 +231,7 @@ protected:
   double spike_value_factor;
   string leak_mode;
   string nonpositive_threshold_mode;
+  bool configurable_min_potential;
   bool run_time_inclusive;
   bool threshold_inclusive;
   bool fire_like_ravens;

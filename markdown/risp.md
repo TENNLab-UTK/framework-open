@@ -47,6 +47,31 @@ You can find that in
 [The Embedded Neuromorphic Repository](https://bitbucket.org/neuromorphic-utk/embedded-neuromorphic), but you'll need bitbucket access from TENNLab, because this implementation is not open-source.
 It may be someday, but not yet.
 
+# "Features" since the 2022 technical report.
+
+- 2026: (Keegan) Added `"nonpositive_threshold_mode"` as a processor parameter.
+  This affects neurons
+  whose thresholds are <= 0.  `"legacy"` means that these neurons do not fire unless they receive
+  a spike, and their potentials at the end of the timestep are >= the threshold.
+  `"generative"` means that their potentials are checked at the end of *every* timestep, which
+  means that they can fire every timestep with no incoming spikes.  I (JSP) see arguments for
+  both sides, although my recommendation is that you simply do not use neurons with non-positive
+  thresholds.  Unfortunately, there are some RISP parameter files that set their minimum threshold
+  to zero, and then EONS trains networks with these neurons.  Hence why we have the parameter
+  setting.  
+
+- 2026: Added `"configurable_min_potential"` as an optional processor parameter.  This
+  allows you to set the minimum potential of each neuron individually.  Default is
+  `false`.  If it is `true`, then each neuron has a parameter whose name is `"MinPotAV"`,
+  which is the *absolute value* of the neuron's minimum potential.  I know that's a
+  little confusing, but there is a reason behind the decision: In the network_tool, and
+  in the direct C++/Python methods, if you create a neuron and don't specify its data
+  values, then it defaults to the maximum possible values.  If we didn't use the absolute
+  value of the min potential, then these neurons would get a minimum potential of zero,
+  which is quite likely not what the user wants.  By using the absolute value, the neuron
+  by default uses the smallest value for the minimum potential, which is much more likely
+  what the user wants.
+
 ------------------------------------------------------------
 # Default RISP Parameter Settings
 
