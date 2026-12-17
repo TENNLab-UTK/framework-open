@@ -1,0 +1,6 @@
+{"Charges":[0.0,-5.0,-5.0],"Neuron Alias":[0,1,2]}
+{"Charges":[0.0,-9.0,-10.0],"Neuron Alias":[0,1,2]}
+{"Charges":[0.0,-9.0,-15.0],"Neuron Alias":[0,1,2]}
+{"Charges":[0.0,-9.0,-20.0],"Neuron Alias":[0,1,2]}
+Node 1 last fire: 0.0
+Node 2 last fire: 2.0

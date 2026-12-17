@@ -1,0 +1,21 @@
+FJ tmp_empty_network.txt
+
+# Create neurons
+
+AN 0 1 2 
+SNP 0 Threshold 1
+SNP 1 Threshold 1
+SNP 2 Threshold 1
+SNP 1 MinPotAV 9
+SNP 2 MinPotAV 20
+AI 0 1 2
+AO 0 1 2
+AE 0 1  0 2
+SEP 0 1 Delay 1
+SEP 0 2 Delay 1
+SEP 0 1 Weight -5
+SEP 0 2 Weight -5
+
+# Store
+
+TJ tmp_network.txt
