@@ -17,13 +17,13 @@ class Network {
   public:
     /** Convert network in framework format to an internal vrisp network */
 
-    Network(neuro::Network *net, double _min_potential, char leak,
+    Network(neuro::Network* net, double _min_potential, char leak,
             size_t tracked_timesteps, double spike_value_factor,
             bool configurable_min_potential);
     ~Network();
 
     /* Mirror calls from the Processor API */
-    void apply_spike(const Spike &s, bool normalized = true);
+    void apply_spike(const Spike& s, bool normalized = true);
     void run(size_t duration);
     double get_time();
 
@@ -43,8 +43,8 @@ class Network {
     vector<vector<double>> neuron_vectors();
 
     vector<double> neuron_charges();
-    void synapse_weights(vector<uint32_t> &pres, vector<uint32_t> &posts,
-                         vector<double> &vals);
+    void synapse_weights(vector<uint32_t>& pres, vector<uint32_t>& posts,
+                         vector<double>& vals);
 
     void clear_activity();
     void clear_output_tracking();
@@ -78,7 +78,7 @@ class Network {
         synapse_delay; /**< How much delay does this synapse have*/
     vector<vector<int8_t, AlignmentAllocator<int8_t>>>
         synapse_weight;           /**< What is this synapses weight*/
-    int8_t *neuron_charge_buffer; /**< Ring buffer for each neuron, this is a
+    int8_t* neuron_charge_buffer; /**< Ring buffer for each neuron, this is a
                                      2D array, with `tracked_timesteps_count`
                                      rows, and `neuron_count` cols*/
     vector<uint8_t, AlignmentAllocator<uint8_t>>
@@ -96,29 +96,29 @@ class Network {
 
 class Processor : public neuro::Processor {
   public:
-    Processor(json &params);
+    Processor(json& params);
     ~Processor();
 
-    bool load_network(neuro::Network *n, int network_id = 0);
-    bool load_networks(std::vector<neuro::Network *> &n);
+    bool load_network(neuro::Network* n, int network_id = 0);
+    bool load_networks(std::vector<neuro::Network*>& n);
     void clear(int network_id = 0);
 
     /* Queue spike(s) as input to a network or to multiple networks */
 
-    void apply_spike(const Spike &s, bool normalized = true,
+    void apply_spike(const Spike& s, bool normalized = true,
                      int network_id = 0);
-    void apply_spike(const Spike &s, const vector<int> &network_ids,
+    void apply_spike(const Spike& s, const vector<int>& network_ids,
                      bool normalized = true);
 
-    void apply_spikes(const vector<Spike> &s, bool normalized = true,
+    void apply_spikes(const vector<Spike>& s, bool normalized = true,
                       int network_id = 0);
-    void apply_spikes(const vector<Spike> &s, const vector<int> &network_ids,
+    void apply_spikes(const vector<Spike>& s, const vector<int>& network_ids,
                       bool normalized = true);
 
     /* Run the network(s) for the desired time with queued inputs */
 
     void run(double duration, int network_id = 0);
-    void run(double duration, const vector<int> &network_ids);
+    void run(double duration, const vector<int>& network_ids);
 
     /* Get processor time based on specified network */
     double get_time(int network_id = 0);
@@ -149,8 +149,8 @@ class Processor : public neuro::Processor {
 
     vector<double> neuron_charges(int network_id = 0);
 
-    void synapse_weights(vector<uint32_t> &pres, vector<uint32_t> &posts,
-                         vector<double> &vals, int network_id = 0);
+    void synapse_weights(vector<uint32_t>& pres, vector<uint32_t>& posts,
+                         vector<double>& vals, int network_id = 0);
 
     /* Remove state, keep network loaded */
     void clear_activity(int network_id = 0);
@@ -162,8 +162,8 @@ class Processor : public neuro::Processor {
     string get_name() const;
 
   protected:
-    vrisp::Network *get_vrisp_network(int network_id);
-    map<int, vrisp::Network *> networks;
+    vrisp::Network* get_vrisp_network(int network_id);
+    map<int, vrisp::Network*> networks;
 
     double min_weight;
     double max_weight;
