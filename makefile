@@ -31,11 +31,15 @@ VRISP_RVV_FULL_OBJ = obj/vrisp_rvv_full.o obj/vrisp_static.o
 VRISP_RVV_FIRED_OBJ = obj/vrisp_rvv_fired.o obj/vrisp_static.o
 VRISP_RVV_SYNAPSES_OBJ = obj/vrisp_rvv_synapses.o obj/vrisp_static.o
 
+CRISP_INC = include/crisp.hpp
+CRISP_OBJ = obj/crisp.o obj/crisp_static.o
+
 all: lib/libframework.a \
      bin/network_tool \
      bin/compose_networks \
      bin/processor_tool_risp \
      bin/processor_tool_vrisp \
+     bin/processor_tool_crisp \
      bin/network_to_jgraph \
 
 riscv_vector: all \
@@ -84,6 +88,9 @@ bin/processor_tool_vrisp_vector_fired: src/processor_tool.cpp $(FR_INC) $(VRISP_
 bin/processor_tool_vrisp_vector_synapses: src/processor_tool.cpp $(FR_INC) $(VRISP_INC) $(VRISP_RVV_SYNAPSES_OBJ) $(FR_LIB)
 	$(CXX) $(FR_CFLAGS) -o bin/processor_tool_vrisp_vector_synapses src/processor_tool.cpp $(VRISP_RVV_SYNAPSES_OBJ) $(FR_LIB)
 
+bin/processor_tool_crisp: src/processor_tool.cpp $(FR_INC) $(CRISP_INC) $(CRISP_OBJ) $(FR_LIB)
+	$(CXX) $(FR_CFLAGS) -o bin/processor_tool_crisp src/processor_tool.cpp $(CRISP_OBJ) $(FR_LIB)
+
 # ------------------------------------------------------------
 # Auxiliary Programs
 
@@ -122,6 +129,12 @@ obj/vrisp_rvv_synapses.o: src/vrisp.cpp $(FR_INC) $(VRISP_INC)
 
 obj/vrisp_static.o: src/vrisp_static.cpp $(FR_INC) $(VRISP_INC)
 	$(CXX) -c $(FR_CFLAGS) -o obj/vrisp_static.o src/vrisp_static.cpp
+
+obj/crisp.o: src/crisp.cpp $(FR_INC) $(CRISP_INC)
+	$(CXX) -c $(FR_CFLAGS) -o obj/crisp.o src/crisp.cpp
+
+obj/crisp_static.o: src/crisp_static.cpp $(FR_INC) $(CRISP_INC)
+	$(CXX) -c $(FR_CFLAGS) -o obj/crisp_static.o src/crisp_static.cpp
 
 obj/framework.o: src/framework.cpp $(FR_INC)
 	$(CXX) -c $(FR_CFLAGS) -o obj/framework.o src/framework.cpp
