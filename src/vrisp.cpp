@@ -24,6 +24,7 @@ static json vrisp_spec = {
     {"tracked_timesteps", "I"},
     {"leak_mode", "S"},
     {"spike_value_factor", "D"},
+    {"configurable_min_potential", "B"},
     {"Necessary",
      {"min_weight", "max_weight", "max_delay", "min_threshold", "max_threshold",
       "min_potential", "tracked_timesteps"}},
@@ -37,31 +38,33 @@ static inline bool is_integer(double v) {
 }
 
 #if defined(RISCVV_FIRED) || defined(RISCVV_FULL)
-static bool get_fired(const uint8_t* fired_vec, size_t index) {
+static bool get_fired(const uint8_t *fired_vec, size_t index) {
     return ((fired_vec[index / 8]) >> (index % 8)) & 1;
 }
 #endif
 
 #if defined(NO_SIMD) || defined(RISCVV_SYNAPSES)
 static bool
-get_leak(const vector<uint8_t, AlignmentAllocator<uint8_t>>& leak_vec,
+get_leak(const vector<uint8_t, AlignmentAllocator<uint8_t>> &leak_vec,
          size_t index) {
     return ((leak_vec[index / 8]) >> (index % 8)) & 1;
 }
 #endif
 
-static void set_leak(vector<uint8_t, AlignmentAllocator<uint8_t>>& leak_vec,
+static void set_leak(vector<uint8_t, AlignmentAllocator<uint8_t>> &leak_vec,
                      size_t index) {
     leak_vec[index / 8] |= 1 << (index % 8);
 }
 
-Network::Network(neuro::Network* net, double _min_potential, char leak,
-                 size_t tracked_timesteps, double _spike_value_factor) {
+Network::Network(neuro::Network *net, double _min_potential, char leak,
+                 size_t tracked_timesteps, double _spike_value_factor,
+                 bool _configurable_min_potential) {
     leak_mode = leak;
     spike_value_factor = _spike_value_factor;
     tracked_timesteps_count = tracked_timesteps;
 
     min_potential = _min_potential;
+    configurable_min_potential = _configurable_min_potential;
     current_timestep = 0;
 
     net->make_sorted_node_vector();
@@ -79,10 +82,11 @@ Network::Network(neuro::Network* net, double _min_potential, char leak,
     output_fire_count.resize(allocation_size, 0);
     output_last_fire_timestep.resize(allocation_size, -1);
     neuron_threshold.resize(allocation_size, INT8_MAX);
+    neuron_min_potential.resize(allocation_size, 0);
     synapse_to.resize(allocation_size);
     synapse_delay.resize(allocation_size);
     synapse_weight.resize(allocation_size);
-    neuron_charge_buffer = (int8_t*)aligned_alloc(
+    neuron_charge_buffer = (int8_t *)aligned_alloc(
         16, sizeof(*neuron_charge_buffer) * tracked_timesteps_count *
                 allocation_size);
     memset(neuron_charge_buffer, 0,
@@ -92,7 +96,7 @@ Network::Network(neuro::Network* net, double _min_potential, char leak,
 
     /* Add neurons */
     for (size_t i = 0; i < net->sorted_node_vector.size(); i++) {
-        neuro::Node* node = net->sorted_node_vector[i];
+        neuro::Node *node = net->sorted_node_vector[i];
 
         neuron_mappings.push_back(node->id);
 
@@ -107,6 +111,9 @@ Network::Network(neuro::Network* net, double _min_potential, char leak,
         }
 
         neuron_threshold[node->id] = node->get("Threshold");
+        neuron_min_potential[node->id] = (configurable_min_potential)
+                                             ? -node->get("MinPotAV")
+                                             : min_potential;
 
         if (node->is_input()) {
             inputs[node->id] = true;
@@ -128,7 +135,7 @@ Network::Network(neuro::Network* net, double _min_potential, char leak,
     /* Add synapses */
     for (EdgeMap::iterator eit = net->edges_begin(); eit != net->edges_end();
          ++eit) {
-        neuro::Edge* edge = eit->second.get();
+        neuro::Edge *edge = eit->second.get();
 
         synapse_to[edge->from->id].push_back(edge->to->id);
         synapse_delay[edge->from->id].push_back(edge->get("Delay"));
@@ -138,7 +145,7 @@ Network::Network(neuro::Network* net, double _min_potential, char leak,
 
 Network::~Network() { free(neuron_charge_buffer); }
 
-void Network::apply_spike(const Spike& s, bool normalized) {
+void Network::apply_spike(const Spike &s, bool normalized) {
     if (!normalized && !is_integer(s.value)) {
         throw SRE("vrisp::Network::apply_spike() only supports integer spike"
                   "values - value (" +
@@ -179,10 +186,10 @@ void Network::run(size_t duration) {
     for (size_t i = 0; i < neuron_count; i++) {
         if (neuron_charge_buffer[(current_timestep % tracked_timesteps_count) *
                                      allocation_size +
-                                 +i] < min_potential) {
+                                 +i] < neuron_min_potential[i]) {
             neuron_charge_buffer[(current_timestep % tracked_timesteps_count) *
                                      allocation_size +
-                                 i] = min_potential;
+                                 i] = neuron_min_potential[i];
         }
     }
 }
@@ -195,9 +202,9 @@ void Network::process_events(uint32_t time) {
 #ifdef NO_SIMD
     for (size_t i = 0; i < neuron_count; i++) {
         if (neuron_charge_buffer[internal_timestep * allocation_size + i] <
-            min_potential) {
+            neuron_min_potential[i]) {
             neuron_charge_buffer[internal_timestep * allocation_size + i] =
-                min_potential;
+                neuron_min_potential[i];
         }
         if (neuron_charge_buffer[internal_timestep * allocation_size + i] >=
             neuron_threshold[i]) {
@@ -238,7 +245,7 @@ void Network::process_events(uint32_t time) {
             &neuron_charge_buffer[(internal_timestep * allocation_size) + i],
             vector_length);
         vint8m1_t min_potential_vec =
-            __riscv_vmv_v_x_i8m1(min_potential, vector_length);
+            __riscv_vle8_v_i8m1(&neuron_min_potential[i], vector_length);
         charges =
             __riscv_vmax_vv_i8m1(charges, min_potential_vec, vector_length);
         vint8m1_t thresholds =
@@ -329,7 +336,7 @@ void Network::process_events(uint32_t time) {
             &neuron_charge_buffer[(internal_timestep * allocation_size) + i],
             vector_length);
         vint8m1_t min_potential_vec =
-            __riscv_vmv_v_x_i8m1(min_potential, vector_length);
+            __riscv_vle8_v_i8m1(&neuron_min_potential[i], vector_length);
         charges =
             __riscv_vmax_vv_i8m1(charges, min_potential_vec, vector_length);
         vint8m1_t thresholds =
@@ -390,9 +397,9 @@ void Network::process_events(uint32_t time) {
     const size_t max_vector_length = __riscv_vsetvlmax_e8m1();
     for (size_t i = 0; i < neuron_count; i += 1) {
         if (neuron_charge_buffer[internal_timestep * allocation_size + i] <
-            min_potential) {
+            neuron_min_potential[i]) {
             neuron_charge_buffer[internal_timestep * allocation_size + i] =
-                min_potential;
+                neuron_min_potential[i];
         }
         if (neuron_charge_buffer[internal_timestep * allocation_size + i] >=
             neuron_threshold[i]) {
@@ -511,8 +518,8 @@ vector<double> Network::neuron_charges() {
 /** synapse_weights() returns three vectors, pres, posts and vals. Each entry
  * represents a synapse weight -- pres[i] is the id of the pre-neuron, posts[i]
  * is the id of the post-neuron, and vas[i] is the weight of the synapse.*/
-void Network::synapse_weights(vector<uint32_t>& pres, vector<uint32_t>& posts,
-                              vector<double>& vals) {
+void Network::synapse_weights(vector<uint32_t> &pres, vector<uint32_t> &posts,
+                              vector<double> &vals) {
     pres.clear();
     posts.clear();
     vals.clear();
@@ -545,13 +552,14 @@ void Network::clear_output_tracking() {
     fill(output_fire_count.begin(), output_fire_count.end(), 0);
 }
 
-Processor::Processor(json& params) {
+Processor::Processor(json &params) {
     Parameter_Check_Json_T(params, vrisp_spec);
 
     /* Default params */
 
     min_delay = 1;
     leak_mode = "none";
+    configurable_min_potential = false;
 
     /* You don't have to check for these, because they are required in the
      * JSON
@@ -588,6 +596,10 @@ Processor::Processor(json& params) {
 
     if (params.contains("leak_mode")) {
         leak_mode = params["leak_mode"];
+    }
+
+    if (params.contains("configurable_min_potential")) {
+        configurable_min_potential = params["configurable_min_potential"];
     }
 
     if (leak_mode != "all" && leak_mode != "none" &&
@@ -636,19 +648,22 @@ Processor::Processor(json& params) {
     saved_params["min_threshold"] = min_threshold;
     saved_params["max_threshold"] = max_threshold;
     saved_params["min_potential"] = min_potential;
+    if (configurable_min_potential) {
+        saved_params["configurable_min_potential"] = configurable_min_potential;
+    }
     saved_params["tracked_timesteps"] = tracked_timesteps_count;
 
     saved_params["leak_mode"] = leak_mode;
 }
 
 Processor::~Processor() {
-    map<int, vrisp::Network*>::const_iterator it;
+    map<int, vrisp::Network *>::const_iterator it;
     for (it = networks.begin(); it != networks.end(); ++it)
         delete it->second;
 }
 
-bool Processor::load_network(neuro::Network* net, int network_id) {
-    vrisp::Network* vrisp_net;
+bool Processor::load_network(neuro::Network *net, int network_id) {
+    vrisp::Network *vrisp_net;
     string error = "";
     string rln = "vrisp::load_network() - ";
 
@@ -680,14 +695,15 @@ bool Processor::load_network(neuro::Network* net, int network_id) {
         delete networks[network_id];
 
     vrisp_net = new vrisp::Network(net, min_potential, leak_mode[0],
-                                   tracked_timesteps_count, spike_value_factor);
+                                   tracked_timesteps_count, spike_value_factor,
+                                   configurable_min_potential);
 
     networks[network_id] = vrisp_net;
 
     return true;
 }
 
-bool Processor::load_networks(std::vector<neuro::Network*>& n) {
+bool Processor::load_networks(std::vector<neuro::Network *> &n) {
     for (size_t i = 0; i < n.size(); i++) {
         if (load_network(n[i], i) == false) {
             for (size_t j = 0; j <= i; j++) {
@@ -703,31 +719,31 @@ bool Processor::load_networks(std::vector<neuro::Network*>& n) {
 }
 
 void Processor::clear(int network_id) {
-    vrisp::Network* vrisp_net = get_vrisp_network(network_id);
+    vrisp::Network *vrisp_net = get_vrisp_network(network_id);
     networks.erase(network_id);
     delete vrisp_net;
 }
 
-void Processor::apply_spike(const Spike& s, bool normalize, int network_id) {
+void Processor::apply_spike(const Spike &s, bool normalize, int network_id) {
     get_vrisp_network(network_id)->apply_spike(s, normalize);
 }
 
-void Processor::apply_spike(const Spike& s, const vector<int>& network_ids,
+void Processor::apply_spike(const Spike &s, const vector<int> &network_ids,
                             bool normalize) {
     for (size_t i = 0; i < network_ids.size(); i++) {
         apply_spike(s, normalize, network_ids[i]);
     }
 }
 
-void Processor::apply_spikes(const vector<Spike>& s, bool normalize,
+void Processor::apply_spikes(const vector<Spike> &s, bool normalize,
                              int network_id) {
     for (size_t i = 0; i < s.size(); i++) {
         apply_spike(s[i], normalize, network_id);
     }
 }
 
-void Processor::apply_spikes(const vector<Spike>& s,
-                             const vector<int>& network_ids, bool normalize) {
+void Processor::apply_spikes(const vector<Spike> &s,
+                             const vector<int> &network_ids, bool normalize) {
     for (size_t i = 0; i < network_ids.size(); i++) {
         apply_spikes(s, normalize, network_ids[i]);
     }
@@ -742,7 +758,7 @@ void Processor::run(double duration, int network_id) {
     get_vrisp_network(network_id)->run(static_cast<size_t>(duration));
 }
 
-void Processor::run(double duration, const vector<int>& network_ids) {
+void Processor::run(double duration, const vector<int> &network_ids) {
     for (size_t i = 0; i < network_ids.size(); i++) {
         run(duration, network_ids[i]);
     }
@@ -815,8 +831,8 @@ vector<double> Processor::neuron_last_fires(int network_id) {
     return get_vrisp_network(network_id)->neuron_last_fires();
 }
 
-void Processor::synapse_weights(vector<uint32_t>& pre, vector<uint32_t>& posts,
-                                vector<double>& vals, int network_id) {
+void Processor::synapse_weights(vector<uint32_t> &pre, vector<uint32_t> &posts,
+                                vector<double> &vals, int network_id) {
     return get_vrisp_network(network_id)->synapse_weights(pre, posts, vals);
 }
 
@@ -832,6 +848,11 @@ PropertyPack Processor::get_network_properties() const {
 
     if (leak_mode[0] == 'c') {
         pp.add_node_property("Leak", 0, 1, Property::Type::BOOLEAN);
+    }
+
+    if (configurable_min_potential) {
+        pp.add_node_property("MinPotAV", 0, -min_potential,
+                             Property::Type::INTEGER);
     }
 
     pp.add_edge_property("Weight", min_weight, max_weight,
@@ -858,8 +879,8 @@ json Processor::get_params() const { return saved_params; }
 
 string Processor::get_name() const { return "vrisp"; }
 
-Network* Processor::get_vrisp_network(int network_id) {
-    map<int, vrisp::Network*>::const_iterator it;
+Network *Processor::get_vrisp_network(int network_id) {
+    map<int, vrisp::Network *>::const_iterator it;
     char buf[200];
     it = networks.find(network_id);
     if (it == networks.end()) {
