@@ -169,6 +169,12 @@ Neuron* Network::add_neuron(uint32_t node_id, double threshold, bool leak, doubl
     snprintf(buf, 200, "risp::Neuron::add_neuron() - %u is already in the neuron map\n", node_id);
     throw SRE((string) buf);
   }
+
+  if (threshold < min_p) {
+    snprintf(buf, 200,
+      "risp::Network::add_neuron() - neuron %u threshold is below its min_potential\n", node_id);
+    throw SRE((string) buf);
+  }
   n = new Neuron(node_id, threshold, leak, min_p);
 
   neuron_map[node_id] = n;
@@ -710,6 +716,10 @@ Processor::Processor(json &params)
   min_threshold = params["min_threshold"];
   max_threshold = params["max_threshold"];
   min_potential = params["min_potential"];
+
+  if (min_threshold < min_potential) {
+    throw SRE("Reading processor json - min_threshold must be >= min_potential");
+  }
   discrete = params["discrete"];
 
   /* Handle weights + min_weights + max_weights + inputs_from_weight. */
