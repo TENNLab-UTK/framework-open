@@ -18,7 +18,8 @@ class Network {
     /** Convert network in framework format to an internal vrisp network */
 
     Network(neuro::Network* net, double _min_potential, char leak,
-            size_t tracked_timesteps, double spike_value_factor);
+            size_t tracked_timesteps, double spike_value_factor,
+            bool configurable_min_potential);
     ~Network();
 
     /* Mirror calls from the Processor API */
@@ -69,6 +70,8 @@ class Network {
                  Timestep of last firing for this neuron */
     vector<int8_t, AlignmentAllocator<int8_t>>
         neuron_threshold; /**< Neuron's threshold*/
+    vector<int8_t, AlignmentAllocator<int8_t>>
+        neuron_min_potential; /**< Neuron's min_potential*/
     vector<vector<uint16_t, AlignmentAllocator<uint16_t>>>
         synapse_to; /**< Which neuron does this synapse go to*/
     vector<vector<uint8_t, AlignmentAllocator<uint8_t>>>
@@ -86,6 +89,7 @@ class Network {
     size_t current_timestep; /**< This is what get_time() returns. */
     double min_potential; /**< At the end of a timestep, pin the charge to this
                              if less than. */
+    bool configurable_min_potential;
     char leak_mode; /**< 'a' for all, 'n' for nothing, 'c' for configurable */
     double spike_value_factor;
 };
@@ -166,6 +170,7 @@ class Processor : public neuro::Processor {
     double min_threshold;
     double max_threshold;
     double min_potential;
+    bool configurable_min_potential;
     string leak_mode;
     double spike_value_factor;
     size_t tracked_timesteps_count;

@@ -1,0 +1,28 @@
+ML tmp_network.txt
+
+# This should get neuron 1's charge down to 9, and neuron 2's charge down to 20.
+
+AS 0 0 1
+RUN 2
+NCHJ
+AS 0 0 1
+RUN 2
+NCHJ
+AS 0 0 1
+RUN 2
+NCHJ
+AS 0 0 1
+RUN 2
+NCHJ
+
+# Adding a charge of 10 should get neuron 1 to fire at timestep 0.
+
+ASV 1 0 10
+RUN 1
+OLF
+
+# Adding a charge of 7 three times should get neuron 2 to fire at timestep 2.
+
+ASV 2 0 7  2 1 7  2 2 7
+RUN 4
+OLF
