@@ -231,6 +231,7 @@ void Network::process_events(uint32_t time) {
 #endif // NO_SIMD
 #ifdef RISCVV_FULL
     const size_t max_vector_length = __riscv_vsetvlmax_e8m1();
+    vector<uint8_t> fired_mask((max_vector_length + 7) / 8, 0);
     for (size_t i = 0; i < neuron_count; i += max_vector_length) {
         size_t vector_length = min(max_vector_length, neuron_count - i);
 
@@ -273,10 +274,9 @@ void Network::process_events(uint32_t time) {
                 next_charges, vector_length);
         }
 
-        uint8_t fired_mask[4] = {0};
-        __riscv_vsm_v_b8(fired_mask, fired, vector_length);
+        __riscv_vsm_v_b8(fired_mask.data(), fired, vector_length);
         for (size_t j = 0; j < vector_length; j++) {
-            if (!get_fired(fired_mask, j)) {
+            if (!get_fired(fired_mask.data(), j)) {
                 continue;
             }
             if (outputs[i + j]) {
@@ -322,6 +322,7 @@ void Network::process_events(uint32_t time) {
 #endif
 #ifdef RISCVV_FIRED
     const size_t max_vector_length = __riscv_vsetvlmax_e8m1();
+    vector<uint8_t> fired_mask((max_vector_length + 7) / 8, 0);
     for (size_t i = 0; i < neuron_count; i += max_vector_length) {
         size_t vector_length = min(max_vector_length, neuron_count - i);
 
@@ -364,10 +365,9 @@ void Network::process_events(uint32_t time) {
                 next_charges, vector_length);
         }
 
-        uint8_t fired_mask[4] = {0};
-        __riscv_vsm_v_b8(fired_mask, fired, vector_length);
+        __riscv_vsm_v_b8(fired_mask.data(), fired, vector_length);
         for (size_t j = 0; j < vector_length; j++) {
-            if (!get_fired(fired_mask, j)) {
+            if (!get_fired(fired_mask.data(), j)) {
                 continue;
             }
             if (outputs[i + j]) {
